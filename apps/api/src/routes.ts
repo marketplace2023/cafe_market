@@ -33,6 +33,8 @@ import { accountLink, notify, quota, assertNotBlocked } from "./services.js"
 import { runtime } from "./runtime.js"
 import { inMaintenance } from "./maintenance.js"
 import { validateFarm } from "./farms.js"
+import { env } from "./env.js"
+import { mailEnabled } from "./mail-transport.js"
 export const routes = new Hono<AppEnv>()
 routes.get("/health", async (c) => {
   await query("SELECT 1")
@@ -67,6 +69,10 @@ routes.put("/auth/me", async (c) => {
 })
 routes.post("/auth/register", async (c) => {
   const d = await json(c, registerSchema)
+  if (env.production && d.email.endsWith("@cafemarket.local"))
+    throw new HTTPException(400, {
+      message: "Usa un correo que pueda recibir mensajes.",
+    })
   const id = randomUUID()
   const hash = await hashPassword(d.password)
   try {
@@ -81,7 +87,7 @@ routes.post("/auth/register", async (c) => {
       })
     throw e
   }
-  await accountLink(id, "verify")
+  if (mailEnabled()) await accountLink(id, "verify")
   await session(c, id)
   const [u] = await query<User>(
     "SELECT id,name,email,phone,role,status FROM users WHERE id=$1",

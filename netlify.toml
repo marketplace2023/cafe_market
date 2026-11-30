@@ -1,0 +1,42 @@
+[build]
+  command = "npm run build"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[database.migrations]
+  path = "apps/api/migrations"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  included_files = ["!.env", "!.env.*", "!**/.env", "!**/.env.*"]
+
+[functions.api]
+  included_files = ["apps/web/dist/index.html"]
+
+[dev]
+  publish = "apps/web/dist"
+  port = 8888
+  framework = "#static"
+
+[[headers]]
+  for = "/admin*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/agricultor*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/mi-espacio*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -3,10 +3,9 @@ import { HTTPException } from "hono/http-exception"
 import { bodyLimit } from "hono/body-limit"
 import { secureHeaders } from "hono/secure-headers"
 import { serveStatic } from "@hono/node-server/serve-static"
-import { mkdir, writeFile } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { relative, resolve } from "node:path"
-import { loadSession, requireUser, type AppEnv } from "./auth.js"
+import { digest, loadSession, requireUser, type AppEnv } from "./auth.js"
 import { routes } from "./routes.js"
 import { env, apiRoot } from "./env.js"
 import { query } from "./db/connection.js"
@@ -16,22 +15,28 @@ import { platform } from "./platform.js"
 import { quota } from "./services.js"
 import { runtime } from "./runtime.js"
 import { inMaintenance } from "./maintenance.js"
-import { farms } from './farms.js'
+import { loadFile, saveFile } from "./storage.js"
+import { farms } from "./farms.js"
 export const app = new Hono<AppEnv>()
-await mkdir(env.uploads, { recursive: true })
 app.use("*", secureHeaders())
 app.use(
   "/api/*",
   bodyLimit({
-    maxSize: 6 * 1024 * 1024,
+    maxSize: (env.uploadLimitMiB + 1) * 1024 * 1024,
     onError: (c) =>
-      c.json({ message: "El archivo supera el límite de 5 MB" }, 413),
+      c.json(
+        { message: `El archivo supera el límite de ${env.uploadLimitMiB} MB` },
+        413
+      ),
   })
 )
 app.use("/api/*", async (c, next) => {
   if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
     const origin = c.req.header("Origin")
-    if (origin && origin !== env.origin)
+    const allowedOrigin = env.netlifyDev
+      ? c.env?.netlify?.requestOrigin || env.origin
+      : env.origin
+    if (origin && origin !== allowedOrigin)
       throw new HTTPException(403, { message: "Origen no autorizado" })
     if (c.req.header("Sec-Fetch-Site") === "cross-site")
       throw new HTTPException(403, {
@@ -73,10 +78,35 @@ app.use("/api/*", async (c, next) => {
     }
   }
 })
-// Bounded in-process rate limit; reverse proxies must not override the socket identity.
 const attempts = new Map<string, { count: number; until: number }>()
+const limitedAuthRoutes = new Set([
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/forgot-password",
+  "/api/auth/consume-token",
+  "/api/auth/send-verification",
+])
 app.use("/api/auth/*", async (c, next) => {
-  if (c.req.method !== "POST") return next()
+  if (c.req.method !== "POST" || !limitedAuthRoutes.has(c.req.path))
+    return next()
+  const reject = () => {
+    c.header("Retry-After", "60")
+    throw new HTTPException(429, {
+      message: "Demasiados intentos. Intenta en un minuto.",
+    })
+  }
+  if (env.netlify) {
+    const [rate] = await query<{ attempts: number }>(
+      `INSERT INTO auth_rate_limits(client_hash,route,bucket)
+       VALUES($1,$2,date_trunc('minute',now()))
+       ON CONFLICT (client_hash,route,bucket) DO UPDATE
+       SET attempts=LEAST(auth_rate_limits.attempts+1,31)
+       RETURNING attempts`,
+      [digest(c.env?.netlify?.clientIp || "unknown"), c.req.path]
+    )
+    if (rate!.attempts > 30) reject()
+    return next()
+  }
   const socket =
     (c.env as { incoming?: { socket?: { remoteAddress?: string } } })?.incoming
       ?.socket?.remoteAddress || "local"
@@ -84,12 +114,7 @@ app.use("/api/auth/*", async (c, next) => {
   const now = Date.now()
   for (const [k, v] of attempts) if (v.until < now) attempts.delete(k)
   const rate = attempts.get(key) || { count: 0, until: now + 60000 }
-  if (rate.count >= 30) {
-    c.header("Retry-After", "60")
-    throw new HTTPException(429, {
-      message: "Demasiados intentos. Intenta en un minuto.",
-    })
-  }
+  if (rate.count >= 30) reject()
   rate.count++
   attempts.set(key, rate)
   await next()
@@ -114,8 +139,12 @@ app.post("/api/media", async (c) => {
     !("arrayBuffer" in file)
   )
     throw new HTTPException(400, { message: "Selecciona una imagen" })
-  if (file.size > 5 * 1024 * 1024 || file.size < 12)
-    throw new HTTPException(400, { message: "Imagen vacía o superior a 5 MB" })
+  if (file.size < 12)
+    throw new HTTPException(400, { message: "Imagen vacía o incompleta" })
+  if (file.size > env.uploadLimitMiB * 1024 * 1024)
+    throw new HTTPException(413, {
+      message: `La imagen supera ${env.uploadLimitMiB} MB`,
+    })
   const bytes = Buffer.from(await file.arrayBuffer())
   let ext = ""
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) ext = "jpg"
@@ -132,29 +161,41 @@ app.post("/api/media", async (c) => {
     throw new HTTPException(400, {
       message: "Solo se permiten archivos JPG, PNG o WebP válidos",
     })
-  await mkdir(env.uploads, { recursive: true })
   const name = randomUUID() + "." + ext
-  await writeFile(resolve(env.uploads, name), bytes, { flag: "wx" })
+  await saveFile("uploads", name, bytes)
   const path = "/uploads/" + name
   await query("INSERT INTO media(path,owner_id) VALUES($1,$2)", [path, u.id])
   return c.json({ url: path }, 201)
 })
-app.route('/api',farms)
+app.route("/api", farms)
 app.route("/api", platform)
 app.route("/api", commerce)
 app.route("/api", routes)
 app.all("/api/*", (c) => c.json({ message: "Ruta no encontrada" }, 404))
-app.use(
-  "/uploads/*",
-  serveStatic({
-    root: relative(process.cwd(), env.uploads).replaceAll("\\", "/"),
-    rewriteRequestPath: (p) => p.replace(/^\/uploads/, ""),
-    onFound: (_path, c) => {
-      c.header("X-Content-Type-Options", "nosniff")
-      c.header("Cache-Control", "public, max-age=86400")
-    },
+if (env.netlify)
+  app.get("/uploads/:name", async (c) => {
+    const name = c.req.param("name")
+    const extension = name.match(/^[a-f0-9-]{36}\.(jpg|png|webp)$/)?.[1]
+    if (!extension) return c.notFound()
+    const body = await loadFile("uploads", name)
+    if (!body) return c.notFound()
+    return c.body(body, 200, {
+      "Content-Type": extension === "jpg" ? "image/jpeg" : "image/" + extension,
+      "Cache-Control": "public, max-age=86400",
+    })
   })
-)
+else
+  app.use(
+    "/uploads/*",
+    serveStatic({
+      root: relative(process.cwd(), env.uploads).replaceAll("\\", "/"),
+      rewriteRequestPath: (p) => p.replace(/^\/uploads/, ""),
+      onFound: (_path, c) => {
+        c.header("X-Content-Type-Options", "nosniff")
+        c.header("Cache-Control", "public, max-age=86400")
+      },
+    })
+  )
 app.get("/uploads/*", (c) => c.notFound())
 app.route("/", seo)
 for (const prefix of ["/mi-espacio", "/agricultor", "/admin"]) {
@@ -163,7 +204,7 @@ for (const prefix of ["/mi-espacio", "/agricultor", "/admin"]) {
     await next()
   })
 }
-if (env.production) {
+if (env.production && !env.netlify) {
   const webRoot = relative(
     process.cwd(),
     resolve(apiRoot, "../web/dist")

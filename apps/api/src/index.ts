@@ -1,9 +1,19 @@
 import { serve } from "@hono/node-server"
-import { app } from "./app.js"
-import { env } from "./env.js"
-import { pool } from "./db/connection.js"
-import { checkProduction } from "./production.js"
-import { deliverMail } from "./services.js"
+import { config } from "dotenv"
+import { fileURLToPath } from "node:url"
+
+config({
+  path: fileURLToPath(new URL("../../../.env", import.meta.url)),
+  quiet: true,
+})
+const [{ app }, { env }, { pool }, { checkProduction }, { deliverMail }] =
+  await Promise.all([
+    import("./app.js"),
+    import("./env.js"),
+    import("./db/connection.js"),
+    import("./production.js"),
+    import("./services.js"),
+  ])
 await checkProduction()
 const mailTimer = setInterval(() => {
   void deliverMail().catch(() => console.error("Mail worker failed"))

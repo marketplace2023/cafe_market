@@ -12,7 +12,10 @@ import type { User } from "@workspace/shared"
 import { query } from "./db/connection.js"
 import { env } from "./env.js"
 const scrypt = promisify(scryptCb)
-export type AppEnv = { Variables: { user: User | null } }
+export type AppEnv = {
+  Variables: { user: User | null }
+  Bindings: { netlify?: { clientIp: string; requestOrigin: string } }
+}
 export const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex")
 export async function hashPassword(password: string) {

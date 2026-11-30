@@ -1,0 +1,42 @@
+from pathlib import Path
+p=Path('apps/api/src/helpers.ts');s=p.read_text(encoding='utf-8-sig');s=s.replace('SELECT l.*,u.name AS seller FROM listings l JOIN users u ON u.id=l.owner_id', '''SELECT l.*,u.name AS seller,p.verification,CASE WHEN l.stock IS NULL THEN NULL WHEN l.category='servicios' OR l.unit LIKE '% / %' OR l.unit='día de alquiler' THEN l.stock ELSE GREATEST(0,l.stock-COALESCE((SELECT sum(d.quantity) FROM deals d WHERE d.listing_id=l.id AND d.kind NOT IN ('muestra','visita') AND d.status IN ('aceptada','en_proceso','entregada','completada')),0)) END AS available FROM listings l JOIN users u ON u.id=l.owner_id LEFT JOIN business_profiles p ON p.owner_id=u.id''');s=s.replace('price: Number(row.price),','''price: row.price===null?null:Number(row.price),
+    priceKind:row.price_kind,stock:row.stock===null?null:Number(row.stock),minQuantity:Number(row.min_quantity),stockUnit:row.stock_unit,available:row.available===null?null:Number(row.available),subcategory:row.subcategory,attributes:row.attributes,version:row.version,verification:row.verification||'sin_verificar',''');s=s.replace('    isDemo: row.is_demo,\n  }','    isDemo: row.is_demo,\n    deadline:row.deadline,\n  }');p.write_text(s,encoding='utf-8')
+p=Path('apps/api/src/routes.ts');s=p.read_text(encoding='utf-8-sig');s=s.replace('export const routes = new Hono<AppEnv>()','''import { accountLink,notify,quota,assertNotBlocked } from './services.js'
+export const routes = new Hono<AppEnv>()''');s=s.replace('await session(c, id)','''await accountLink(id,'verify')
+  await session(c, id)''',1)
+s=s.replace('  const d = await json(c, listingSchema)\n  await verifyImages', '  const d = await json(c, listingSchema)\n  await quota(user.id,\'listing\',30)\n  await verifyImages',1)
+s=s.replace('title,category,location,price,unit,image,images,description,tags,specs,phone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)', 'title,category,location,price,unit,image,images,description,tags,specs,phone,price_kind,stock,min_quantity,stock_unit,subcategory,attributes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)')
+s=s.replace('      d.phone,\n    ]\n  )\n  return c.json({ id, slug', '      d.phone,d.priceKind,d.stock,d.minQuantity,d.stockUnit,d.subcategory,JSON.stringify(d.attributes),\n    ]\n  )\n  return c.json({ id, slug',1)
+a=s.index('  const rows = await query(',s.index('routes.put("/listings/:id"'));b=s.index('routes.get("/me/listings"',a)
+s=s[:a]+'''  const result=await transaction(async tx=>{
+    const {rows:[current]}=await tx.query('SELECT * FROM listings WHERE id=$1 AND owner_id=$2 FOR UPDATE',[id,user.id]);if(!current||current.status==='cerrado')throw notFound()
+    if(d.version!==undefined&&d.version!==current.version)throw new HTTPException(409,{message:'La oferta cambió en otra sesión. Recarga antes de editar.'})
+    const {rows:[usage]}=await tx.query("SELECT COALESCE(sum(quantity),0) AS used FROM deals WHERE listing_id=$1 AND kind NOT IN ('muestra','visita') AND status IN ('aceptada','en_proceso','entregada','completada')",[id])
+    if(Number(usage.used)>0&&(d.stock===null||d.stock<Number(usage.used)||d.stockUnit!==current.stock_unit||d.category!==current.category))throw new HTTPException(409,{message:'No puedes reducir ni cambiar la base de disponibilidad ya comprometida'})
+    const {rows:[row]}=await tx.query(`UPDATE listings SET title=$3,category=$4,location=$5,price=$6,unit=$7,image=$8,images=$9,description=$10,tags=$11,specs=$12,phone=$13,price_kind=$14,stock=$15,min_quantity=$16,stock_unit=$17,subcategory=$18,attributes=$19,status='pendiente',approved_at=NULL,rejection_reason=NULL,updated_at=now(),version=version+1 WHERE id=$1 AND owner_id=$2 RETURNING slug`,[id,user.id,d.title,d.category,d.location,d.price,d.unit,d.image,JSON.stringify(d.images),d.description,JSON.stringify(d.tags),JSON.stringify(d.specs),d.phone,d.priceKind,d.stock,d.minQuantity,d.stockUnit,d.subcategory,JSON.stringify(d.attributes)])
+    return row
+  })
+  return c.json({slug:result.slug,status:'pendiente'})
+})
+''' +s[b:]
+s=s.replace("WHERE r.status='activo' AND u.status='activo' AND (", "WHERE r.status='activo' AND (r.deadline IS NULL OR r.deadline>now()) AND u.status='activo' AND (")
+s=s.replace("(r.status='activo' AND u.status='activo' AND $4::boolean)","(r.status='activo' AND (r.deadline IS NULL OR r.deadline>now()) AND u.status='activo' AND $4::boolean)")
+s=s.replace('INSERT INTO requests(id,owner_id,title,location,quantity,budget,description) VALUES($1,$2,$3,$4,$5,$6,$7)','INSERT INTO requests(id,owner_id,title,location,quantity,budget,description,deadline,quantity_value,quantity_unit,budget_value) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)');s=s.replace('[id, u.id, d.title, d.location, d.quantity, d.budget, d.description]','[id, u.id, d.title, d.location, d.quantity, d.budget, d.description,d.deadline||null,d.quantityValue||null,d.quantityUnit||null,d.budgetValue||null]');s=s.replace('  const d = await json(c, requestSchema)','  await quota(u.id,\'request\',20)\n  const d = await json(c, requestSchema)')
+s=s.replace('routes.post("/inquiries", async (c) => {\n  const u = requireUser(c)','routes.post("/inquiries", async (c) => {\n  const u = requireUser(c)\n  await quota(u.id,\'inquiry\',50)')
+s=s.replace('    await tx.query(\n      "INSERT INTO inquiries', '    await assertNotBlocked(u.id,row.owner_id)\n    await notify(row.owner_id,\'Nueva consulta\',\'Tienes una nueva consulta en tu panel\',\'/mi-espacio\',tx)\n    if(d.listingId)await tx.query("INSERT INTO activity_events(actor_id,listing_id,kind) VALUES($1,$2,\'inquiry\')",[u.id,d.listingId])\n    await tx.query(\n      "INSERT INTO inquiries')
+s=s.replace('"SELECT id FROM inquiries WHERE id=$1 AND (sender_id=$2 OR recipient_id=$2)"','"SELECT id,sender_id,recipient_id FROM inquiries WHERE id=$1 AND (sender_id=$2 OR recipient_id=$2)"')
+s=s.replace('  await query(\n    "INSERT INTO replies', '  await quota(u.id,\'reply\',100)\n  const recipient=row.sender_id===u.id?row.recipient_id:row.sender_id\n  await assertNotBlocked(u.id,recipient)\n  await notify(recipient,\'Nueva respuesta\',\'Tienes una respuesta en tu conversación\')\n  await query(\n    "INSERT INTO replies')
+s=s.replace('SELECT l.status,u.status AS owner_status FROM listings', 'SELECT l.status,l.owner_id,u.status AS owner_status FROM listings')
+s=s.replace('    await tx.query(\n      "INSERT INTO audit(actor_id,action,entity_id,reason) VALUES($1,$2,$3,$4)",\n      [u.id, "moderación:"', '    await notify(row.owner_id,\'Revisión de publicación: \'+d.status,d.reason||\'Tu publicación fue aprobada\',\'/mi-espacio\',tx)\n    await tx.query(\n      "INSERT INTO audit(actor_id,action,entity_id,reason) VALUES($1,$2,$3,$4)",\n      [u.id, "moderación:"')
+p.write_text(s,encoding='utf-8')
+p=Path('apps/api/src/auth.ts');s=p.read_text(encoding='utf-8-sig').replace('SELECT u.id,u.name,u.email,u.phone,u.role,u.status FROM','SELECT u.id,u.name,u.email,u.phone,u.role,u.status,(u.email_verified_at IS NOT NULL) AS "emailVerified" FROM');# quote escaping TS
+s=s.replace('AS "emailVerified" FROM users', 'AS \\"emailVerified\\" FROM users') if False else s
+s=s.replace('AS "emailVerified" FROM users', 'AS \\"emailVerified\\" FROM users')
+# use SQL snake alias instead of escaping nested source string
+s=s.replace('AS \\"emailVerified\\"', 'AS email_verified')
+p.write_text(s,encoding='utf-8')
+p=Path('apps/api/src/app.ts');s=p.read_text(encoding='utf-8-sig');s=s.replace('export const app = new Hono<AppEnv>()', '''import { commerce } from './commerce.js'
+import { platform } from './platform.js'
+import { quota } from './services.js'
+export const app = new Hono<AppEnv>()''');s=s.replace('app.route("/api", routes)','app.route("/api", platform)\napp.route("/api", commerce)\napp.route("/api", routes)');s=s.replace('  const body = await c.req.parseBody()', '  await quota(u.id,\'media\',50)\n  const [{n}]=await query(\'SELECT count(*)::int AS n FROM media WHERE owner_id=$1\',[u.id]);if(n>=200)throw new HTTPException(429,{message:\'Alcanzaste el límite de imágenes de tu cuenta\'})\n  const body = await c.req.parseBody()',1);s=s.replace('  c.header("Cache-Control", "no-store")','''  if(process.env.MAINTENANCE_MODE==='true'&&!['GET','HEAD','OPTIONS'].includes(c.req.method))throw new HTTPException(503,{message:'El sitio está en mantenimiento. Intenta más tarde.'})
+  c.header("Cache-Control", "no-store")''');p.write_text(s,encoding='utf-8')

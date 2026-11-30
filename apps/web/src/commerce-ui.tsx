@@ -929,6 +929,7 @@ export function AccountPanel({ user }: { user: User }) {
   const [error, setError] = useState(""),
     [message, setMessage] = useState("")
   const blocks = useResource<any[]>("/me/blocks", [])
+  const config = useResource<{ mailEnabled?: boolean }>("/public-config", {})
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
@@ -946,7 +947,11 @@ export function AccountPanel({ user }: { user: User }) {
     <>
       <h1>Mi cuenta</h1>
       <p className="notice">
-        Correo: {user.email_verified ? "verificado" : "pendiente de verificar"}
+        {user.email_verified
+          ? "Correo verificado"
+          : config.data.mailEnabled === false
+            ? "La verificación por correo aún no está disponible."
+            : "Correo pendiente de verificar"}
       </p>
       <form className="publish-form workspace-form" onSubmit={save}>
         <label>
@@ -978,25 +983,31 @@ export function AccountPanel({ user }: { user: User }) {
         </button>
         <Link to="/terminos">Leer condiciones</Link>
         <Link to="/privacidad">Leer privacidad</Link>
-        <button
-          className="btn outline"
-          onClick={async () => {
-            try {
-              const r = await api<{ message: string }>(
-                "/auth/send-verification",
-                { method: "POST" }
-              )
-              setMessage(r.message)
-            } catch (e) {
-              setError((e as Error).message)
-            }
-          }}
-        >
-          Enviar verificación de correo
-        </button>
-        <Link className="text-link" to="/recuperar">
-          Cambiar / recuperar contraseña
-        </Link>
+        {config.data.mailEnabled && (
+          <>
+            {!user.email_verified && (
+              <button
+                className="btn outline"
+                onClick={async () => {
+                  try {
+                    const r = await api<{ message: string }>(
+                      "/auth/send-verification",
+                      { method: "POST" }
+                    )
+                    setMessage(r.message)
+                  } catch (e) {
+                    setError((e as Error).message)
+                  }
+                }}
+              >
+                Enviar verificación de correo
+              </button>
+            )}
+            <Link className="text-link" to="/recuperar">
+              Cambiar / recuperar contraseña
+            </Link>
+          </>
+        )}
       </div>
       {message && (
         <p className="notice" role="status">
@@ -1084,6 +1095,10 @@ export function SupplierPage({ id }: { id: string }) {
 }
 export function RecoveryPage({ verify = false }: { verify?: boolean }) {
   const token = new URLSearchParams(useLocation().search).get("token")
+  const config = useResource<{ mailEnabled?: boolean }>(
+    token ? null : "/public-config",
+    {}
+  )
   const [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false)
@@ -1119,6 +1134,13 @@ export function RecoveryPage({ verify = false }: { verify?: boolean }) {
       setBusy(false)
     }
   }
+  if (!token && config.data.mailEnabled === false)
+    return (
+      <section className="standalone container">
+        <h1>{verify ? "Verificar mi correo" : "Recuperar acceso"}</h1>
+        <p className="notice">El envío de correos aún no está disponible.</p>
+      </section>
+    )
   return (
     <section className="standalone container">
       <h1>{verify ? "Verificar mi correo" : "Recuperar acceso"}</h1>

@@ -1,20 +1,21 @@
 import { randomUUID, randomBytes } from "node:crypto"
-import nodemailer from "nodemailer"
-import { pool, transaction } from "./db/connection.js"
+import { pool, transaction, type DbQuery } from "./db/connection.js"
 import { env } from "./env.js"
 import { digest } from "./auth.js"
-import type pg from "pg"
+import { createMailTransport, mailEnabled } from "./mail-transport.js"
+import { inMaintenance } from "./maintenance.js"
 export async function notify(
   userId: string,
   title: string,
   body: string,
   link = "/mi-espacio",
-  db: pg.Pool | pg.PoolClient = pool
+  db: DbQuery = pool
 ) {
   await db.query(
     "INSERT INTO notifications(id,user_id,title,body,link) VALUES($1,$2,$3,$4,$5)",
     [randomUUID(), userId, title, body, link]
   )
+  if (!mailEnabled()) return
   await db.query(
     "INSERT INTO mail_outbox(id,user_id,subject,body) VALUES($1,$2,$3,$4)",
     [randomUUID(), userId, title, body + "\n" + env.origin + link]
@@ -37,7 +38,7 @@ export async function quota(userId: string, action: string, max: number) {
 export async function assertNotBlocked(
   a: string,
   b: string,
-  db: pg.Pool | pg.PoolClient = pool
+  db: DbQuery = pool
 ) {
   const { rows } = await db.query(
     "SELECT 1 FROM blocks WHERE (user_id=$1 AND blocked_id=$2) OR (user_id=$2 AND blocked_id=$1)",
@@ -79,31 +80,17 @@ export async function accountLink(userId: string, kind: "verify" | "reset") {
     )
   })
 }
-import { inMaintenance } from "./maintenance.js"
 let sending = false
 export async function deliverMail() {
-  if (sending || inMaintenance()) return
+  if (sending || inMaintenance() || !mailEnabled()) return
   sending = true
   try {
-    const smtp = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "127.0.0.1",
-      port: Number(process.env.SMTP_PORT || 1025),
-      secure: process.env.SMTP_SECURE === "true",
-      ...(process.env.SMTP_USER
-        ? {
-            auth: {
-              user: process.env.SMTP_USER,
-              pass: process.env.SMTP_PASSWORD,
-            },
-          }
-        : {}),
-      connectionTimeout: 5000,
-      socketTimeout: 10000,
-    })
+    const transport = createMailTransport()
     const { rows } = await pool.query(
-      "UPDATE mail_outbox SET status='enviando',next_attempt_at=now()+interval '5 minutes' WHERE id IN (SELECT id FROM mail_outbox WHERE ((status IN ('pendiente','fallido') AND attempts<5) OR (status='enviando' AND next_attempt_at<now())) AND next_attempt_at<=now() ORDER BY created_at LIMIT 10 FOR UPDATE SKIP LOCKED) RETURNING *"
+      "UPDATE mail_outbox SET status='enviando',next_attempt_at=now()+interval '5 minutes' WHERE id IN (SELECT id FROM mail_outbox WHERE ((status IN ('pendiente','fallido') AND attempts<5) OR (status='enviando' AND next_attempt_at<now())) AND next_attempt_at<=now() ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING *",
+      [env.netlify ? 5 : 10]
     )
-    for (const row of rows) {
+    async function send(row: (typeof rows)[number]) {
       try {
         const {
           rows: [user],
@@ -112,9 +99,7 @@ export async function deliverMail() {
         ])
         if (!user || user.status !== "activo")
           throw new Error("Cuenta no disponible")
-        await smtp.sendMail({
-          from:
-            process.env.SMTP_FROM || "CaféMarket <no-reply@cafemarket.local>",
+        await transport.send({
           to: user.email,
           subject: row.subject,
           text: row.body,
@@ -125,12 +110,22 @@ export async function deliverMail() {
         )
       } catch {
         await pool.query(
-          "UPDATE mail_outbox SET status='fallido',attempts=attempts+1,last_error='No se pudo entregar por SMTP',next_attempt_at=now()+interval '5 minutes' WHERE id=$1",
+          "UPDATE mail_outbox SET status='fallido',attempts=attempts+1,last_error='No se pudo entregar el correo',next_attempt_at=now()+interval '5 minutes' WHERE id=$1",
           [row.id]
         )
       }
     }
-    smtp.close()
+    try {
+      if (env.netlify) {
+        const results = await Promise.allSettled(rows.map(send))
+        const failed = results.find((result) => result.status === "rejected")
+        if (failed) throw failed.reason
+      } else {
+        for (const row of rows) await send(row)
+      }
+    } finally {
+      transport.close?.()
+    }
   } finally {
     sending = false
   }

@@ -116,6 +116,23 @@ packages/ui/    Estilos y componentes compartidos
 
 ## Ejecución de producción
 
+### Netlify con PostgreSQL
+
+El repositorio se despliega desde la raíz. [`netlify.toml`](netlify.toml) publica la web de Vite y empaqueta las funciones de `netlify/functions`. Las llamadas a `/api` mantienen el mismo dominio del sitio. La función abre la conexión a PostgreSQL con las variables del servidor y aplica los permisos de la API.
+
+1. Enlaza la raíz del repositorio a un proyecto con Netlify Database. Netlify inyecta `NETLIFY_DB_URL` en la función y aplica los archivos de `apps/api/migrations` al publicar. Para usar otro PostgreSQL, define su conexión TLS en `DATABASE_URL` y aplica `npm run db:migrate` antes de publicar. Usa un proyecto sin Netlify Database si todas las operaciones se harán en ese PostgreSQL externo.
+2. Una vez aplicado el esquema, crea el administrador con `npm run admin:create` y credenciales propias en el entorno. Si ejecutas el comando localmente contra Netlify Database, pasa la conexión de producción en `DATABASE_URL` y usa `CAFEMARKET_DB_TRANSPORT=websocket`. Las cuentas de ejemplo son para el entorno local.
+3. El correo es opcional para el despliegue. Sin proveedor, la verificación y la recuperación por correo quedan desactivadas. Para usar la API de Brevo, configura `BREVO_API_KEY` como secreto de Functions y `BREVO_SENDER_EMAIL` con un remitente verificado. Para usar SMTP, configura `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER` y `SMTP_PASSWORD`. Usa `SMTP_SECURE=true` si el proveedor usa TLS implícito. Puedes definir `OPERATOR_NAME` y `SUPPORT_EMAIL` para mostrarlos en las páginas informativas. Activa `LEGAL_REVIEWED=true` cuando hayas revisado los documentos de operación. Netlify ofrece la URL principal de forma automática y puedes definir `APP_ORIGIN` si necesitas fijar el dominio HTTPS.
+4. Despliega por Git o con `netlify deploy --filter web --build --prod` desde la raíz del repositorio enlazado. Comprueba `/api/health`, `/marketplace`, `/admin` y la carga de un archivo.
+
+En Netlify, las cargas nuevas admiten hasta 4 MiB por archivo. Las fotos se guardan en el almacén `cafemarket-uploads` y los documentos privados en `cafemarket-private-documents`. La API sigue comprobando permisos antes de descargar un documento. Si trasladas una base existente, importa sus datos, vuelve a aplicar las migraciones y copia los archivos a esos almacenes con sus nombres originales mediante `netlify blobs:set <almacén> <nombre> --input <archivo>`. Conserva junto al respaldo de PostgreSQL una copia de ambos almacenes. El respaldo de Docker cubre el entorno local.
+
+La función `mail` procesa cada minuto el correo pendiente en producción. Para probar las rutas en local, ejecuta `npm run db:migrate`, `npm run build` y `netlify dev --filter web --offline --no-open --skip-gitignore` desde la raíz. El emulador sirve portales y API en `http://localhost:8888`.
+
+Referencias de Netlify para [Functions](https://docs.netlify.com/build/functions/api/), [variables de entorno](https://docs.netlify.com/build/functions/environment-variables/) y [Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/).
+
+### Servidor Node.js
+
 ```sh
 npm ci --include=dev
 npm run db:migrate
@@ -129,7 +146,7 @@ Para crear un administrador propio, define `ADMIN_EMAIL` y `ADMIN_PASSWORD` (mí
 
 ## Límites explícitos
 
-La plataforma implementa clasificados y contacto directo; no procesa pagos ni comisiones. No incluye remates, reservas, contratos, verificación documental, recuperación por correo o notificaciones de email. Los precios publicados están en USD sin conversión automática a bolívares. El despliegue público y sus credenciales no se configuraron en esta tarea.
+La plataforma admite cotizaciones, acuerdos y reserva de disponibilidad. Los pagos se gestionan entre las partes y los precios se muestran en USD.
 
 Las imágenes del seed son ilustrativas: [Sucafina](https://sucafina.com/na/offerings/corazon-de-jesus-typica-natural), [Ally Open](https://allyopen.com/blogs/get-inspired/understanding-coffee-nurseries), [Pexels/Rexzone](https://www.pexels.com/photo/17366133/), [LG Botanicals](https://www.lgbotanicals.com/Green-Coffee-Bean-Oil_p_2599.html) y Unsplash. No acreditan las fincas de los ejemplos. Para un catálogo comercial, usa las fotos reales del formulario o imágenes con licencia documentada.
 

@@ -2088,7 +2088,7 @@ function PublishForm({
           />
         </label>
         <label>
-          Fotografías reales (JPG, PNG o WebP · hasta 5 MB cada una)
+          Fotografías reales (JPG, PNG o WebP)
           <input
             name="photos"
             type="file"

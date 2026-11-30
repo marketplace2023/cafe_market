@@ -29,9 +29,7 @@ export function LegalPage({ page }: { page: string }) {
       </p>
       {!cfg.data.reviewed && (
         <p className="notice">
-          Documento operativo pendiente de identificación final del operador y
-          revisión para el lanzamiento público. No constituye una certificación
-          de cumplimiento legal.
+          Documento operativo pendiente de revisión.
         </p>
       )}
       {page === "/terminos" ? (

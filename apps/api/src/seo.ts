@@ -42,17 +42,23 @@ seo.get("/sitemap.xml", async (c) => {
       "</urlset>"
   )
 })
-if (env.production)
+if (env.production || env.netlify)
   seo.get("/anuncios/:slug", async (c) => {
     const [l] = await query(
       "SELECT l.*,u.name AS seller FROM listings l JOIN users u ON u.id=l.owner_id WHERE l.slug=$1 AND l.status IN ('activo','cerrado') AND u.status='activo'",
       [c.req.param("slug")]
     )
-    if (!l) return c.text("Publicación no disponible", 404)
     let html = await readFile(
-      resolve(apiRoot, "../web/dist/index.html"),
+      env.netlify
+        ? resolve(process.cwd(), "apps/web/dist/index.html")
+        : resolve(apiRoot, "../web/dist/index.html"),
       "utf8"
     )
+    if (!l) {
+      c.header("X-Robots-Tag", "noindex, nofollow")
+      c.header("Cache-Control", "no-store")
+      return c.html(html, 404)
+    }
     const url = env.origin + "/anuncios/" + l.slug
     const image =
       env.origin +
@@ -60,10 +66,13 @@ if (env.production)
     const title = l.title + " · CaféMarket"
     const description = l.description.slice(0, 220)
     html = html
-      .replace(/<title>.*?<\/title>/s, "<title>" + escape(title) + "</title>")
+      .replace(
+        /<title>.*?<\/title>/s,
+        () => "<title>" + escape(title) + "</title>"
+      )
       .replace(
         /<meta\s+name="description"[^>]*>/s,
-        '<meta name="description" content="' + escape(description) + '"/>'
+        () => '<meta name="description" content="' + escape(description) + '"/>'
       )
     const product = {
       "@context": "https://schema.org",
@@ -88,7 +97,8 @@ if (env.production)
     }
     html = html.replace(
       "</head>",
-      `<link rel="canonical" href="${escape(url)}"/><meta property="og:type" content="product"/><meta property="og:title" content="${escape(title)}"/><meta property="og:description" content="${escape(description)}"/><meta property="og:image" content="${escape(image)}"/><meta property="og:url" content="${escape(url)}"/><script type="application/ld+json">${JSON.stringify(product).replaceAll("<", "\\u003c")}</script></head>`
+      () =>
+        `<link rel="canonical" href="${escape(url)}"/><meta property="og:type" content="product"/><meta property="og:title" content="${escape(title)}"/><meta property="og:description" content="${escape(description)}"/><meta property="og:image" content="${escape(image)}"/><meta property="og:url" content="${escape(url)}"/><script type="application/ld+json">${JSON.stringify(product).replaceAll("<", "\\u003c")}</script></head>`
     )
     return c.html(html)
   })

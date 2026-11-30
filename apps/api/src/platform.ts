@@ -3,8 +3,7 @@ import { HTTPException } from "hono/http-exception"
 import { randomUUID } from "node:crypto"
 import { z } from "zod"
 import type { AdminSummary } from "@workspace/shared"
-import { readFile, writeFile, mkdir } from "node:fs/promises"
-import { resolve } from "node:path"
+import { loadFile, saveFile } from "./storage.js"
 import {
   requireUser,
   producer,
@@ -16,6 +15,7 @@ import {
 import { query, transaction, pool } from "./db/connection.js"
 import { json, uuid, notFound, listing, listingSelect } from "./helpers.js"
 import { env } from "./env.js"
+import { mailEnabled } from "./mail-transport.js"
 import { accountLink, notify, quota } from "./services.js"
 import { runtime } from "./runtime.js"
 export const platform = new Hono<AppEnv>()
@@ -68,9 +68,10 @@ platform.post("/admin/mail/:id/retry", async (c) => {
 })
 platform.get("/public-config", (c) =>
   c.json({
-    operator: process.env.OPERATOR_NAME || "CaféMarket · entorno local",
+    operator: process.env.OPERATOR_NAME || "CaféMarket",
     support: process.env.SUPPORT_EMAIL || "",
     reviewed: process.env.LEGAL_REVIEWED === "true",
+    mailEnabled: mailEnabled(),
   })
 )
 platform.post("/auth/accept-policy", async (c) => {
@@ -294,15 +295,13 @@ platform.post("/documents", async (c) => {
     })
   const form = await c.req.parseBody()
   const f = form.file
-  if (
-    !f ||
-    typeof f === "string" ||
-    Array.isArray(f) ||
-    !("arrayBuffer" in f) ||
-    f.size > 5 * 1024 * 1024
-  )
+  if (!f || typeof f === "string" || Array.isArray(f) || !("arrayBuffer" in f))
     throw new HTTPException(400, {
-      message: "Adjunta un PDF o imagen de hasta 5 MB",
+      message: "Adjunta un PDF o imagen",
+    })
+  if (f.size > env.uploadLimitMiB * 1024 * 1024)
+    throw new HTTPException(413, {
+      message: `El documento supera ${env.uploadLimitMiB} MB`,
     })
   const bytes = Buffer.from(await f.arrayBuffer())
   const pdf = bytes.toString("ascii", 0, 5) === "%PDF-"
@@ -316,10 +315,7 @@ platform.post("/documents", async (c) => {
     })
   const id = randomUUID(),
     name = id + (pdf ? ".pdf" : png ? ".png" : ".jpg")
-  await mkdir(resolve(env.uploads, "../private-documents"), { recursive: true })
-  await writeFile(resolve(env.uploads, "../private-documents", name), bytes, {
-    flag: "wx",
-  })
+  await saveFile("private-documents", name, bytes)
   await query(
     "INSERT INTO documents(id,owner_id,filename,mime,stored_name) VALUES($1,$2,$3,$4,$5)",
     [
@@ -340,14 +336,17 @@ platform.get("/documents/:id", async (c) => {
     [id, u.id, u.role === "admin"]
   )
   if (!doc) throw notFound()
-  const content = await readFile(
-    resolve(env.uploads, "../private-documents", doc.stored_name)
-  )
+  const content = await loadFile("private-documents", doc.stored_name)
+  if (!content) throw notFound()
   c.header("Content-Type", doc.mime)
   c.header(
     "Content-Disposition",
     'attachment; filename="documento' +
-      (doc.mime === "application/pdf" ? ".pdf" : ".jpg") +
+      (doc.mime === "application/pdf"
+        ? ".pdf"
+        : doc.mime === "image/png"
+          ? ".png"
+          : ".jpg") +
       '"'
   )
   return c.body(content)
@@ -379,6 +378,11 @@ platform.get("/me/mail", async (c) => {
   )
 })
 platform.post("/auth/forgot-password", async (c) => {
+  if (!mailEnabled())
+    return c.json(
+      { message: "La recuperación por correo aún no está disponible." },
+      503
+    )
   const d = await json(
     c,
     z.object({ email: z.email().transform((e) => e.toLowerCase()) })
@@ -394,6 +398,11 @@ platform.post("/auth/forgot-password", async (c) => {
 })
 platform.post("/auth/send-verification", async (c) => {
   const u = requireUser(c)
+  if (!mailEnabled())
+    return c.json(
+      { message: "La verificación por correo aún no está disponible." },
+      503
+    )
   await quota(u.id, "verify", 3)
   await accountLink(u.id, "verify")
   return c.json({ message: "Revisa tu correo para verificar la cuenta." })
