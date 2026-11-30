@@ -7,7 +7,16 @@
     "dev": "turbo dev",
     "lint": "turbo lint",
     "format": "turbo format",
-    "typecheck": "turbo typecheck"
+    "typecheck": "turbo typecheck",
+    "setup:local": "node scripts/setup-local.mjs",
+    "db:migrate": "npm run db:migrate --workspace api",
+    "db:seed": "npm run db:seed --workspace api",
+    "admin:create": "node --import tsx apps/api/src/create-admin.ts",
+    "test:api": "npm test --workspace api",
+    "test:e2e": "npm run test:e2e --workspace web",
+    "backup": "node scripts/backup.mjs",
+    "backup:verify": "node scripts/backup.mjs --verify",
+    "media:cleanup": "node --import tsx scripts/cleanup-media.ts"
   },
   "devDependencies": {
     "prettier": "^3.10.1",
@@ -22,5 +31,6 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "overrides":{"tsup":{"esbuild":"^0.28.2"}}
 }

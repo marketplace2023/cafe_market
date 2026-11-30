@@ -1,0 +1,206 @@
+.admin-listings-frame {
+  overflow-x: auto;
+  border: 1px solid #dce2d4;
+  border-radius: 0.85rem;
+  background: #fffefa;
+}
+
+.admin-listings-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #24382d;
+  font-size: 0.86rem;
+  text-align: left;
+}
+
+.admin-listings-table thead {
+  background: #eff2e9;
+  color: #4e6254;
+  font-size: 0.75rem;
+}
+
+.admin-listings-table th,
+.admin-listings-table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e4e8dd;
+  vertical-align: middle;
+}
+
+.admin-listings-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.admin-listings-table tbody tr:hover,
+.admin-listings-table tbody tr:focus-within {
+  background: #f4f6ef;
+}
+
+.admin-listings-table tbody th {
+  width: 43%;
+  font-weight: 620;
+}
+
+.admin-listings-table tr > :last-child {
+  text-align: right;
+}
+
+.admin-listing-name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.admin-listing-name img {
+  flex-shrink: 0;
+  border-radius: 0.45rem;
+  background: #eff2e9;
+  object-fit: cover;
+}
+
+.admin-listing-name a {
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.admin-listing-name a:hover {
+  text-decoration: underline;
+}
+
+.admin-listing-name small {
+  display: block;
+  margin-top: 0.18rem;
+  color: #526657;
+  font-size: 0.73rem;
+  font-weight: 400;
+}
+
+.listing-price-col,
+.admin-listings-table .status {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-listings-table .status {
+  display: inline-block;
+  color: #355133;
+}
+
+.admin-listings-table .status.pendiente {
+  color: #735516;
+}
+.admin-listings-table .status.rechazado {
+  color: #953e38;
+}
+
+.admin-listing-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-height: 2.2rem;
+  padding: 0.35rem 0.58rem;
+  border: 1px solid #dbe4d6;
+  border-radius: 0.4rem;
+  background: #fffefa;
+  color: #34553e;
+  font-size: 0.78rem;
+  font-weight: 580;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-listing-action:hover,
+.admin-review-close:hover {
+  background: #eaf0e3;
+}
+
+.admin-listing-action:focus-visible,
+.admin-listing-name a:focus-visible,
+.admin-review-close:focus-visible {
+  outline: 2px solid #4f7855;
+  outline-offset: 2px;
+}
+
+.admin-review-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1.4rem;
+  overflow: auto;
+  border: 1px solid #dce2d4;
+  border-radius: 0.9rem;
+  background: #fffefa;
+  color: #24382d;
+  box-shadow: 0 1rem 3rem #203b2d32;
+}
+
+.admin-review-dialog::backdrop {
+  background: #162c23a3;
+}
+
+.admin-review-dialog header,
+.admin-review-dialog footer {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.admin-review-dialog header {
+  align-items: start;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.admin-review-dialog footer {
+  flex-wrap: wrap;
+  justify-content: end;
+}
+
+.admin-review-dialog h2 {
+  margin: 0;
+  color: #24382d;
+  font-size: 1.25rem;
+  font-weight: 620;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.admin-review-dialog header p {
+  margin: 0.35rem 0 0;
+  color: #526657;
+  font-size: 0.82rem;
+}
+
+.admin-review-close {
+  display: grid;
+  flex: 0 0 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+}
+
+@media (max-width: 1120px) {
+  .admin-listings-table .listing-seller-col {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-listings-table .listing-price-col {
+    display: none;
+  }
+
+  .admin-listings-table th,
+  .admin-listings-table td {
+    padding: 0.6rem 0.45rem;
+  }
+
+  .admin-listing-name img,
+  .admin-listing-action svg {
+    display: none;
+  }
+}

@@ -9,16 +9,22 @@
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@workspace/shared": "^0.1.0",
     "@workspace/ui": "*",
     "lucide-react": "^1.82.0",
+    "motion": "^14.14.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-icons": "^5.7.0",
+    "react-router": "^7.18.7"
   },
   "devDependencies": {
     "@eslint/js": "^10",
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4",
     "@types/node": "^24",
     "@types/react": "^19",

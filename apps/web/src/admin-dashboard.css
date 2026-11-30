@@ -1,0 +1,354 @@
+.panel-content > main > .admin-dashboard.container {
+  display: grid;
+  gap: 1.7rem;
+  max-width: 88rem;
+  color: #24382d;
+}
+
+.admin-gradient {
+  padding: 2px;
+  border-radius: 1.5rem;
+}
+
+.admin-gradient > [class*="blur-xl"] {
+  opacity: 0.23;
+}
+
+.admin-overview {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(15rem, 0.88fr);
+  align-items: center;
+  gap: clamp(1.5rem, 3vw, 3rem);
+  overflow: hidden;
+  padding: clamp(1.5rem, 3.5vw, 3rem);
+  border-radius: 1.4rem;
+  color: #f9f9ed;
+  background: #203b2d;
+}
+
+.admin-overview::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background:
+    linear-gradient(90deg, #203b2d 7%, #203b2df2 40%, #203b2d91),
+    url("/images/farm.jpg") center 52% / cover;
+}
+
+.admin-overview-copy h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3.55rem);
+  font-weight: 620;
+  letter-spacing: -0.055em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.admin-overview-copy p {
+  max-width: 34rem;
+  margin: 0.85rem 0 1.35rem;
+  color: #e1eadb;
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+.admin-backlog {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #f0f5df35;
+  color: #e1eadb;
+  font-size: 0.875rem;
+}
+
+.admin-backlog strong {
+  color: #dce8ae;
+  font-size: clamp(2.2rem, 4vw, 3.3rem);
+  line-height: 1;
+  letter-spacing: -0.06em;
+}
+
+.admin-queue {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #e0efbd4a;
+  border-radius: 1rem;
+  background: #172c23da;
+}
+
+.admin-queue h2,
+.admin-ranking h2,
+.admin-dashboard #admin-activity-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+
+.admin-queue h2 {
+  padding: 1.05rem 1rem 0.75rem;
+}
+
+.admin-dashboard ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-queue li {
+  border-top: 1px solid #f1f6e221;
+}
+
+.admin-queue a {
+  display: grid;
+  min-height: 3.15rem;
+  grid-template-columns: 1rem minmax(0, 1fr) auto 1rem;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 1rem;
+  color: inherit;
+  font-size: 0.825rem;
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+
+.admin-queue a:hover {
+  background: #dce8ae1a;
+}
+
+.admin-queue a:focus-visible {
+  outline: 2px solid #dce8ae;
+  outline-offset: -3px;
+}
+
+.admin-queue svg {
+  color: #c5d9ab;
+}
+
+.admin-queue strong {
+  min-width: 1.65rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 0.28rem;
+  text-align: center;
+}
+
+.admin-queue .admin-has-work {
+  background: #dce8ae;
+  color: #24382d;
+}
+
+.admin-backlog strong,
+.admin-queue strong,
+.admin-stat strong,
+.admin-ranking strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-dashboard #admin-activity-title {
+  margin-bottom: 0.85rem;
+  font-size: 1.12rem;
+}
+
+.admin-dashboard .admin-stat-grid,
+.admin-rankings {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.admin-dashboard .admin-stat-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.admin-stat,
+.admin-ranking,
+.admin-activity-details,
+.admin-summary-error {
+  border: 1px solid #dce2d4;
+  border-radius: 0.9rem;
+  background: #fffefa;
+}
+
+.admin-stat {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-height: 8.7rem;
+  padding: 1rem;
+  font-size: 0.82rem;
+  color: #4b6052;
+}
+
+.admin-stat-icon {
+  width: 1.95rem;
+  height: 1.95rem;
+  margin-bottom: 0.3rem;
+  padding: 0.4rem;
+  border-radius: 0.55rem;
+  background: #eaf0e3;
+  color: #45634a;
+}
+
+.admin-stat strong {
+  color: #24382d;
+  font-size: 1.85rem;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+
+.admin-stat small {
+  font-size: 0.74rem;
+}
+
+.admin-rankings {
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.admin-ranking {
+  padding: 1.2rem;
+}
+
+.admin-ranking ul {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.admin-ranking li {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(2rem, 1.1fr) minmax(
+      1.75rem,
+      auto
+    );
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.81rem;
+}
+
+.admin-ranking strong {
+  text-align: right;
+}
+
+.admin-ranking meter {
+  width: 100%;
+  height: 0.65rem;
+  appearance: none;
+  border: 0;
+  border-radius: 1rem;
+  background: #eaf0e3;
+}
+
+.admin-ranking meter::-webkit-meter-bar {
+  height: 0.65rem;
+  border: 0;
+  border-radius: 1rem;
+  background: #eaf0e3;
+}
+
+.admin-ranking meter::-webkit-meter-optimum-value {
+  border-radius: 1rem;
+  background: #5d8058;
+}
+
+.admin-ranking meter::-moz-meter-bar {
+  border-radius: 1rem;
+  background: #5d8058;
+}
+
+.admin-ranking p,
+.admin-summary-error p {
+  color: #4b6052;
+  font-size: 0.84rem;
+}
+
+.admin-skeleton {
+  height: 5rem;
+  margin-top: 0.9rem;
+  border-radius: 0.5rem;
+  background: repeating-linear-gradient(
+    to bottom,
+    #edf0e8 0 0.75rem,
+    transparent 0.75rem 1.6rem
+  );
+}
+
+.admin-activity-details,
+.admin-summary-error {
+  padding: 1rem 1.2rem;
+}
+
+.admin-activity-details summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 620;
+}
+
+.admin-activity-details .admin-operations {
+  margin-bottom: 0;
+}
+
+.admin-summary-error,
+.admin-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.admin-summary-error {
+  justify-content: space-between;
+}
+
+.admin-filter {
+  margin: 0 0 1.15rem;
+}
+
+.admin-filter a {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #d9e1d2;
+  border-radius: 0.45rem;
+  background: #fffefa;
+  color: #34543d;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.admin-filter a[aria-current="page"] {
+  border-color: #9bb392;
+  background: #eaf0e3;
+  font-weight: 620;
+}
+
+@media (max-width: 1260px) {
+  .admin-rankings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 740px) {
+  .admin-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-overview::before {
+    background:
+      linear-gradient(155deg, #203b2de8, #203b2da8 45%, #203b2d),
+      url("/images/farm.jpg") center / cover;
+  }
+
+  .admin-dashboard .admin-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-queue a {
+    transition: none;
+  }
+}
